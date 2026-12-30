@@ -549,7 +549,7 @@ function entrySheet(id){
   const e=id?S.entries.find(x=>x.id===id):null,dflt=ym+"-"+(ym===todayYM?pad(today.getDate()):"10");
   const opt=(a,v)=>a.map(x=>`<option${x===v?" selected":""}>${esc(x)}</option>`).join("");
   sheet(`<h2>${e?"Editar conta":"Nova conta"}</h2><input type="hidden" id="f_id" value="${e?e.id:""}">
-  <label>Valor (R$)</label><div style="display:flex;gap:8px;align-items:stretch"><input id="f_v" type="text" inputmode="decimal" autocomplete="off" value="${e?String(e.val).replace(".",","):""}" placeholder="0,00" style="flex:1;min-width:0"><button type="button" class="btn s" data-a="plus" style="margin:0;flex:0 0 100px">+ Somar</button></div>
+  <label>Valor (R$)</label><div style="display:flex;gap:8px;align-items:stretch"><input id="f_v" type="text" inputmode="decimal" autocomplete="off" value="${e?String(e.val).replace(".",","):""}" placeholder="0,00" style="flex:1;min-width:0"><button type="button" class="btn s" data-a="plus" style="margin:0;flex:0 0 150px;font-size:13px;line-height:1.25">Clique para adicionar R$</button></div>
   <div class="note" id="f_tot" style="display:none"></div>
   <label>Descrição</label><input id="f_d" value="${e?esc(e.desc):""}" placeholder="Ex.: Aluguel, Luz, Mercado">
   <label>Categoria</label><select id="f_c">${opt(S.cats,e&&e.cat)}</select>
