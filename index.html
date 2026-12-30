@@ -491,6 +491,48 @@ function render(){
 /* folhas (bottom sheets) */
 function sheet(html){const o=document.createElement("div");o.className="ov";o.innerHTML='<div class="sh">'+html+"</div>";document.body.appendChild(o);return o}
 const pnum=s=>parseFloat(String(s||"").replace(/\s/g,"").replace(",","."))||0;
+/* soma no campo de valor: "45+30+12,50" (aceita "-" e "1.234,56") */
+function calcVal(s){
+  const t=String(s||"").replace(/R\$|\s/g,"").replace(/[+\-]+$/,"");
+  if(!/^\d[\d.,]*([+\-]\d[\d.,]*)*$/.test(t))return NaN;
+  let cents=0;
+  for(const p of t.match(/[+\-]?[\d.,]+/g)){
+    let n=p.replace(/^[+\-]/,"");
+    if(n.includes(","))n=n.replace(/\./g,"").replace(",",".");
+    else if(/^\d{1,3}(\.\d{3})+$/.test(n))n=n.replace(/\./g,"");
+    if(!/^\d+(\.\d*)?$/.test(n))return NaN;
+    cents+=(p[0]==="-"?-1:1)*Math.round(+n*100);
+  }
+  return cents/100;
+}
+function showTotal(){
+  const s=$("#f_v").value,o=$("#f_tot"),v=calcVal(s);
+  o.style.display=/\d\s*[+\-]/.test(s)?"":"none";
+  o.innerHTML=isNaN(v)?"Confira a conta digitada":"Total: <b>"+brl(v)+"</b>";
+}
+
+/* categoria automática pela descrição: [palavras na descrição, nome da categoria]; a ordem importa */
+const AUTOCAT=[
+ [/\b(cartao|fatura|nubank)/,/cartao/],
+ [/\b(emprestimo|financiamento|consorcio|divida|cheque especial|juros)/,/divida|financ/],
+ [/\b(netflix|spotify|prime video|amazon prime|disney|hbo|globoplay|deezer|youtube premium|icloud|google one|chatgpt|claude|assinatura|mensalidade app)/,/assinatura/],
+ [/\b(ifood|uber eats|rappi|mercado(?! (livre|pago))|supermercado|feira|padaria|acougue|hortifruti|sacolao|restaurante|lanche|pizza|hamburguer|almoco|jantar|marmita|comida|acai|sorvete)/,/aliment|mercado|comida/],
+ [/\b(uber|99 ?pop|taxi|onibus|metro\b|passagem|gasolina|etanol|alcool|diesel|combustivel|posto|estacionamento|pedagio|ipva|licenciamento|oficina|mecanico|pneu|carro|moto\b)/,/transport|carro|veicul/],
+ [/\b(farmacia|drogaria|remedio|medico|consulta|exame|dentista|hospital|psicolog|terapia|academia|unimed|hapvida|plano de saude|oculos)/,/saude/],
+ [/\b(escola|faculdade|universidade|curso|livro|apostila|material escolar|creche|matricula|pos[- ]graduacao|ingles)/,/educa|escola|estudo/],
+ [/\b(cinema|show|viagem|hotel|pousada|passeio|bar\b|cerveja|balada|jogo|steam|playstation|xbox|festa|ingresso|praia|lazer)/,/lazer|divers|viagem/],
+ [/\b(aluguel|condominio|iptu|moveis|reforma|pedreiro)/,/moradia|aluguel|casa propria/],
+ [/\b(luz|energia|agua|internet|telefone|celular|gas\b|tv\b|claro|vivo|tim\b|embasa|coelba|enel|sabesp|copasa|cemig)/,/contas? da casa|contas/],
+ [/\b(poupanca|investimento|reserva|aporte|tesouro|cdb|previdencia)/,/poupan|invest|reserva/]
+];
+function guessCat(desc){
+  const d=norm(desc).trim();if(d.length<2)return null;
+  for(let i=S.entries.length-1;i>=0;i--){const e=S.entries[i];if(norm(e.desc).trim()===d&&S.cats.includes(e.cat))return e.cat}
+  const own=S.cats.find(c=>norm(c)!=="outros"&&(" "+d+" ").includes(" "+norm(c)+" "));if(own)return own;
+  for(const[words,cat]of AUTOCAT)if(words.test(d)){const c=S.cats.find(x=>cat.test(norm(x)));if(c)return c}
+  return null;
+}
+
 function incSheet(){const r=S.income[ym]||{};
   sheet(`<h2>Renda de ${MESES[+ym.slice(5)-1]}</h2>
   <label>Renda principal (R$)</label><input id="inc" type="number" inputmode="decimal" step="0.01" value="${r.v||""}" placeholder="0,00">
@@ -507,7 +549,8 @@ function entrySheet(id){
   const e=id?S.entries.find(x=>x.id===id):null,dflt=ym+"-"+(ym===todayYM?pad(today.getDate()):"10");
   const opt=(a,v)=>a.map(x=>`<option${x===v?" selected":""}>${esc(x)}</option>`).join("");
   sheet(`<h2>${e?"Editar conta":"Nova conta"}</h2><input type="hidden" id="f_id" value="${e?e.id:""}">
-  <label>Valor (R$)</label><input id="f_v" type="number" inputmode="decimal" step="0.01" value="${e?e.val:""}" placeholder="0,00">
+  <label>Valor (R$)</label><div style="display:flex;gap:8px;align-items:stretch"><input id="f_v" type="text" inputmode="decimal" autocomplete="off" value="${e?String(e.val).replace(".",","):""}" placeholder="0,00" style="flex:1;min-width:0"><button type="button" class="btn s" data-a="plus" style="margin:0;flex:0 0 100px">+ Somar</button></div>
+  <div class="note" id="f_tot" style="display:none"></div>
   <label>Descrição</label><input id="f_d" value="${e?esc(e.desc):""}" placeholder="Ex.: Aluguel, Luz, Mercado">
   <label>Categoria</label><select id="f_c">${opt(S.cats,e&&e.cat)}</select>
   <label>Data de vencimento</label><input id="f_t" type="date" value="${e?e.date:dflt}">
@@ -602,6 +645,7 @@ document.addEventListener("click",async ev=>{
   else if(a==="logout"){await sb.auth.signOut();uid=null;S={income:{},entries:[],cats:DCATS.slice()};showLogin()}
   else if(a==="tab"){tab=v;resetArm=false;if(v!=="list"&&flt==="a")flt="all";render();up()}
   else if(a==="new")entrySheet();
+  else if(a==="plus"){const i=$("#f_v"),t=i.value.trim().replace(/[+\-]+$/,"");i.value=t?t+"+":"";i.focus();i.setSelectionRange(i.value.length,i.value.length);showTotal()}
   else if(a==="edit")entrySheet(id);
   else if(a==="emerg")emergencySheet();
   else if(a==="depositemerg")emergencyDepositSheet();
@@ -648,7 +692,7 @@ document.addEventListener("click",async ev=>{
     e.valPaid=valPaid;e.status=st;e.paid=pd;close();render();toast(st==="Pago"?"Conta quitada":"Pagamento registrado");
   }
   else if(a==="save"){
-    const val=parseFloat($("#f_v").value),date=$("#f_t").value,eid=$("#f_id").value;
+    const val=calcVal($("#f_v").value),date=$("#f_t").value,eid=$("#f_id").value;
     if(!(val>0)||!date){toast("Informe valor e data");return}
     const st=$("#f_s").value,base={val,desc:$("#f_d").value.trim(),cat:$("#f_c").value,date,type:$("#f_y").value,pay:$("#f_p").value,status:st};
     if(eid){const e=S.entries.find(x=>x.id===eid),valPaid=st==="Pago"?val:e.status==="Pago"?0:Math.min(paidOf(e),val),status=valPaid>=val?"Pago":"Pendente",nw=Object.assign({},e,base,{valPaid,status,paid:status==="Pago"?(e.paid||TD):""});
@@ -680,10 +724,17 @@ document.addEventListener("click",async ev=>{
   }
 });
 document.addEventListener("input",ev=>{
-  if(ev.target.id==="q"){q=ev.target.value;$("#res").innerHTML=resList()}
+  if(ev.target.id==="f_v")showTotal();
+  else if(ev.target.id==="f_d"){
+    const s=$("#f_c");if(s.dataset.manual)return;
+    if(s.dataset.ini===undefined)s.dataset.ini=s.value;
+    s.value=guessCat(ev.target.value)||s.dataset.ini;
+  }
+  else if(ev.target.id==="q"){q=ev.target.value;$("#res").innerHTML=resList()}
   else if(ev.target.id==="pq"){ps=ev.target.value;$("#pres").innerHTML=pSearch();$("#pdash").style.display=ps.trim()?"none":"";$(".sb").classList.toggle("has",!!ps.trim())}
 });
 document.addEventListener("change",async ev=>{
+  if(ev.target.id==="f_c")ev.target.dataset.manual="1"; /* escolha manual prevalece */
   if(ev.target.id==="backupFile"&&ev.target.files&&ev.target.files[0]){
     const input=ev.target,file=input.files[0];let text;
     try{text=await file.text()}catch(e){toast("Não foi possível ler o arquivo selecionado.");input.value="";return}
