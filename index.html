@@ -225,6 +225,33 @@ body{background:var(--bg)}
 }
 body.lg{padding-left:0}
 .volta{position:sticky;top:-6px;z-index:2;display:inline-flex;align-items:center;min-height:40px;margin:0 0 6px;padding:8px 14px;border:1px solid var(--ln);border-radius:12px;background:var(--card);color:var(--tx);font-size:15px;font-weight:700}
+/* ===== tela de entrada ===== */
+body.lg #app{max-width:940px;min-height:100vh;min-height:100dvh;display:grid;align-items:center;padding:24px 16px}
+.auth{display:grid;grid-template-columns:1.05fr 1fr;width:100%;background:var(--card);border:1px solid var(--ln);border-radius:20px;overflow:hidden;box-shadow:0 24px 60px rgba(2,8,23,.18)}
+.auth-brand{display:flex;flex-direction:column;background:#0C2F80;color:#fff;padding:40px 40px 0}
+.auth-name{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:600}
+.auth-name svg{width:30px;height:30px;flex:none}
+.auth-brand h1{font-size:34px;line-height:1.15;letter-spacing:-.02em;font-weight:700;margin:44px 0 12px;max-width:12em;text-wrap:balance}
+.auth-brand p{margin:0;font-size:15px;line-height:1.55;color:#C3D2F5;max-width:30em}
+.auth-curve{display:block;width:calc(100% + 80px);height:150px;margin:auto -40px 0;padding-top:28px;box-sizing:content-box}
+.auth-form{padding:48px 40px;align-self:center}
+.auth-form h2{font-size:22px;letter-spacing:-.01em;margin:0 0 4px}
+.auth-form .sub{margin:0 0 12px;color:var(--mu);font-size:14px}
+.auth-form label{font-size:13px;font-weight:600;color:var(--tx);margin:16px 0 6px}
+.auth-form input{height:48px;border-radius:10px}
+.auth-pw{position:relative}.auth-pw input{padding-right:84px}
+.auth-pw button{position:absolute;right:4px;top:4px;height:40px;padding:0 12px;border:0;border-radius:8px;background:none;color:var(--pr);font-size:13px;font-weight:600}
+.auth-form .btn{margin-top:24px;height:50px;padding:0;border-radius:10px;background:#1F56C8}
+.auth-form .btn:hover{background:#2862DB}.auth-form .btn:disabled{opacity:.6;cursor:default}
+.auth-form .note{min-height:18px;margin-top:12px;font-size:13px}
+.auth input:focus-visible,.auth button:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+@media (max-width:760px){
+ body.lg #app{max-width:460px;align-items:start;padding:calc(16px + env(safe-area-inset-top,0px)) 16px 32px}
+ .auth{grid-template-columns:1fr}
+ .auth-brand{padding:24px 24px 0}.auth-brand h1{font-size:25px;margin:24px 0 8px}.auth-brand p{font-size:14px}
+ .auth-curve{width:calc(100% + 48px);height:64px;margin:auto -24px 0;padding-top:12px}
+ .auth-form{padding:28px 24px}
+}
 </style>
 </head>
 <body>
@@ -718,16 +745,38 @@ function setUser(u){uid=u.id;email=u.email||"";nome=nameFrom(u)}
 loadEmergency();
 function showLogin(msg){
   $("nav").style.display="none";document.body.classList.add("lg");
-  $("#app").innerHTML='<div style="padding-top:8vh"><div class="hero" style="text-align:center"><div class="big" style="font-size:26px;margin:0">Meu Controle Financeiro</div><div class="k2">Entre para ver suas contas</div></div><div class="card"><label>E-mail</label><input id="em" type="email" autocomplete="username"><label>Senha</label><input id="pw" type="password" autocomplete="current-password"><button class="btn" data-a="login">Entrar</button><div class="note er" id="lm">'+esc(msg||"")+'</div></div></div>';
+  $("#app").innerHTML=`<div class="auth">
+  <section class="auth-brand">
+    <div class="auth-name"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#fff"/><path d="M7 23c6 0 5-13 18-14" fill="none" stroke="#0C2F80" stroke-width="3" stroke-linecap="round"/><circle cx="25" cy="9" r="3" fill="#0C2F80"/></svg>Meu Controle Financeiro</div>
+    <h1>Seu dinheiro organizado, seu mês sem surpresas</h1>
+    <p>Acompanhe vencimentos, parcelas e saldo antes que o mês aperte.</p>
+    <svg class="auth-curve" viewBox="0 0 400 150" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M0 140C90 138 120 124 180 88S290 26 400 18V150H0Z" fill="#fff" opacity=".07"/>
+      <path d="M0 140C90 138 120 124 180 88S290 26 400 18" fill="none" stroke="#8FB0FF" stroke-width="2.5" vector-effect="non-scaling-stroke"/>
+    </svg>
+  </section>
+  <form class="auth-form" id="lf" novalidate>
+    <h2>Entrar</h2><p class="sub">Use o e-mail e a senha da sua conta.</p>
+    <label for="em">E-mail</label><input id="em" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="nome@exemplo.com">
+    <label for="pw">Senha</label><div class="auth-pw"><input id="pw" type="password" autocomplete="current-password"><button type="button" data-a="verpw" aria-pressed="false">Mostrar</button></div>
+    <button class="btn" type="submit" id="lb">Entrar</button>
+    <div class="note er" id="lm" role="alert">${esc(msg||"")}</div>
+  </form></div>`;
 }
 async function boot(){
   $("nav").style.display="";document.body.classList.remove("lg");$("#app").innerHTML='<div class="emp">Carregando…</div>';
   if(await loadAll())render();else $("#app").innerHTML='<div class="emp">Não foi possível carregar os dados. Confira as tabelas e o login no Supabase.<br><br><button class="btn s" data-a="logout">Sair</button></div>';
 }
 async function doLogin(){
-  const r=await sb.auth.signInWithPassword({email:$("#em").value.trim(),password:$("#pw").value});
-  if(r.error){$("#lm").textContent="E-mail ou senha incorretos.";return}
-  setUser(r.data.user);boot();
+  const email=$("#em").value.trim(),password=$("#pw").value,btn=$("#lb"),msg=t=>{$("#lm").textContent=t};
+  if(!email||!password)return msg("Preencha o e-mail e a senha.");
+  if(btn.disabled)return;btn.disabled=true;btn.textContent="Entrando…";msg("");
+  const falha=t=>{btn.disabled=false;btn.textContent="Entrar";msg(t)};
+  try{
+    const r=await sb.auth.signInWithPassword({email,password});
+    if(r.error)return falha(r.error.status===400?"E-mail ou senha incorretos.":"Não foi possível entrar. Confira a internet e tente de novo.");
+    setUser(r.data.user);boot();
+  }catch(e){falha("Não foi possível entrar. Confira a internet e tente de novo.")}
 }
 
 /* eventos (delegação, sem handlers inline) */
@@ -736,7 +785,7 @@ document.addEventListener("click",async ev=>{
   if(ov&&ev.target===ov){ov.remove();return}
   const el=ev.target.closest("[data-a]");if(!el)return;
   const a=el.dataset.a,v=el.dataset.v,id=el.dataset.id,close=()=>{const o=el.closest(".ov");if(o)o.remove()},up=()=>scrollTo(0,0);
-  if(a==="login")doLogin();
+  if(a==="verpw"){const i=$("#pw"),ver=i.type==="password";i.type=ver?"text":"password";el.textContent=ver?"Ocultar":"Mostrar";el.setAttribute("aria-pressed",ver)}
   else if(a==="logout"){await sb.auth.signOut();uid=null;S={income:{},entries:[],cats:DCATS.slice()};showLogin()}
   else if(a==="tab"){tab=v;resetArm=false;if(v!=="list"&&flt==="a")flt="all";render();up()}
   else if(a==="new")entrySheet();
@@ -847,7 +896,7 @@ document.addEventListener("change",async ev=>{
   }
   if(ev.target.id==="fi"&&ev.target.files[0]){try{foto=await readFoto(ev.target.files[0]);const pv=$("#pv");if(pv)pv.innerHTML=avatarInner();render();await saveFoto();toast("Foto atualizada")}catch(e){toast("Não foi possível usar essa imagem")}}
 });
-document.addEventListener("keydown",ev=>{if(ev.key==="Enter"&&ev.target.id==="pw")doLogin()});
+document.addEventListener("submit",ev=>{if(ev.target.id==="lf"){ev.preventDefault();doLogin()}});
 
 /* início */
 (async()=>{
