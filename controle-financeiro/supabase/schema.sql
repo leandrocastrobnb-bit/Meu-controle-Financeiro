@@ -56,3 +56,6 @@ create policy "dono" on public.categorias for all to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 create policy "dono" on public.perfis for all to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+
+-- Acesso à API de Dados (projetos novos não concedem automaticamente)
+grant select, insert, update, delete on public.lancamentos, public.rendas, public.categorias, public.perfis to authenticated;
