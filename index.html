@@ -533,6 +533,73 @@ function guessCat(desc){
   return null;
 }
 
+/* várias contas de uma vez: uma por linha, ex. "Notebook 250 dia 5 em 10x" */
+function parseLine(line,ctx){
+  let t=" "+line.replace(/R\$/gi," ").replace(/(\d)\s*\+\s*(?=\d)/g,"$1+")+" ",n=1,date=ctx.dflt,m;
+  if(m=t.match(/\s(?:em\s+)?(\d{1,2})\s*(?:x|vezes|parcelas)(?=[\s,;.])/i)){n=Math.min(60,Math.max(1,+m[1]));t=t.replace(m[0]," ")}
+  const[cy,cm]=ctx.ym.split("-").map(Number);
+  const build=(y,mo,d)=>y+"-"+pad(mo)+"-"+pad(d),last=(y,mo)=>new Date(y,mo,0).getDate();
+  if(m=t.match(/\s(?:(?:vence|vencimento)\s+)?(?:(?:no\s+)?dia\s+)?(\d{1,2})\/(\d{1,2})(?:\/(\d{4}|\d{2}))?(?=[\s,;.])/i)){
+    const d=+m[1],mo=+m[2];let y=m[3]?(+m[3]<100?2000+ +m[3]:+m[3]):cy;
+    if(!m[3]){if(mo-cm>6)y--;else if(cm-mo>6)y++} /* sem ano: o mais perto do mês aberto */
+    if(mo<1||mo>12||d<1||d>last(y,mo))return{err:"data inválida"};
+    date=build(y,mo,d);t=t.replace(m[0]," ");
+  }else if(m=t.match(/\s(?:(?:vence|vencimento)\s+)?(?:(?:no|todo)\s+)?dia\s+(\d{1,2})(?=[\s,;.])/i)){
+    const d=+m[1];if(d<1||d>31)return{err:"data inválida"};
+    date=build(cy,cm,Math.min(d,last(cy,cm)));t=t.replace(m[0]," ");
+  }
+  const vals=[...t.matchAll(/(?<=\s)\d[\d.,]*(?:[+\-]\d[\d.,]*)*(?=\s)/g)];
+  if(!vals.length)return{err:"não achei o valor"};
+  const v=vals[vals.length-1],val=calcVal(v[0].replace(/[.,]+$/,""));
+  if(!(val>0))return{err:"valor inválido"};
+  const desc=(t.slice(0,v.index)+t.slice(v.index+v[0].length)).replace(/\s+/g," ").replace(/^[\s\-–:;,.=]+|[\s\-–:;,.=]+$/g,"");
+  if(!desc)return{err:"não achei a descrição"};
+  return{desc,val,date,n};
+}
+/* mesma data nos meses seguintes, respeitando o último dia de cada mês */
+function monthDates(date,n){
+  const[y,m,d]=date.split("-").map(Number);
+  return Array.from({length:n},(_,i)=>{const dt=new Date(y,m-1+i,1),last=new Date(dt.getFullYear(),dt.getMonth()+1,0).getDate();
+    return dt.getFullYear()+"-"+pad(dt.getMonth()+1)+"-"+pad(Math.min(d,last))});
+}
+function bulkSheet(){
+  sheet(`<h2>Escrever várias contas</h2>
+  <div class="note">Uma conta por linha, com descrição e valor. Se quiser, o vencimento (dia 10 ou 15/01) e as parcelas (10x, com o valor de cada parcela).</div>
+  <textarea id="bk_t" rows="6" placeholder="Aluguel 800 dia 10&#10;Luz 150,90 15/01&#10;Notebook 250 dia 5 em 10x"></textarea>
+  <button class="btn s" data-a="bulkread">Conferir</button><div id="bk_p"></div>`);
+}
+function bulkPreview(){
+  const ctx={ym,dflt:ym+"-"+(ym===todayYM?pad(today.getDate()):"10")},rows=[],bad=[];
+  $("#bk_t").value.split("\n").map(l=>l.trim()).filter(Boolean).forEach(l=>{const r=parseLine(l,ctx);if(r.err)bad.push([l,r.err]);else rows.push(r)});
+  const fallback=S.cats.includes("Outros")?"Outros":S.cats[0];
+  $("#bk_p").innerHTML=bad.map(([l,e])=>`<div class="note er">Não entendi "${esc(l)}": ${e}. Corrija a linha e toque em Conferir.</div>`).join("")+
+  rows.map(r=>{const c=guessCat(r.desc)||fallback;return `<div class="bk" data-n="${r.n}" style="border-top:1px solid var(--ln);margin-top:12px;padding-top:4px">
+    <div class="row"><div><label>Descrição</label><input class="bk_d" value="${esc(r.desc)}"></div><div style="flex:0 0 110px"><label>Valor</label><input class="bk_v" inputmode="decimal" value="${r.val.toFixed(2).replace(".",",")}"></div></div>
+    <div class="row"><div><label>Vencimento${r.n>1?" (1ª de "+r.n+")":""}</label><input class="bk_t" type="date" value="${r.date}"></div><div><label>Categoria</label><select class="bk_c">${S.cats.map(x=>`<option${x===c?" selected":""}>${esc(x)}</option>`).join("")}</select></div></div>
+    <button class="btn s mini" data-a="bulkdel">Tirar da lista</button></div>`}).join("")+
+  (rows.length?'<button class="btn" data-a="bulksave"></button>':bad.length?"":'<div class="note">Escreva pelo menos uma conta.</div>');
+  bulkCount();
+}
+function bulkCount(){
+  const b=$('[data-a="bulksave"]');if(!b)return;
+  const n=[...document.querySelectorAll(".bk")].reduce((a,r)=>a+ +r.dataset.n,0);
+  if(!n){b.remove();return}
+  b.textContent="Adicionar "+n+(n===1?" conta":" contas");
+}
+async function bulkSave(btn){
+  const list=[];
+  for(const r of document.querySelectorAll(".bk")){
+    const f=s=>r.querySelector(s).value,val=calcVal(f(".bk_v")),date=f(".bk_t"),desc=f(".bk_d").trim();
+    if(!(val>0)||!date){toast("Confira o valor e a data de "+(desc||"uma conta"));return}
+    monthDates(date,+r.dataset.n).forEach(d=>list.push({desc,val,date:d,cat:f(".bk_c"),type:"Fixa",pay:PAYS[0],status:"Pendente",valPaid:0,paid:""}));
+  }
+  if(!list.length||btn.disabled)return;btn.disabled=true; /* evita gravar duas vezes */
+  const r=await sb.from("lancamentos").insert(list.map(toRow)).select();
+  if(!ok(r)){btn.disabled=false;return}
+  r.data.forEach(x=>S.entries.push(fromRow(x)));
+  ym=list[0].date.slice(0,7);yr=+ym.slice(0,4);btn.closest(".ov").remove();render();toast(list.length===1?"1 conta adicionada":list.length+" contas adicionadas");
+}
+
 function incSheet(){const r=S.income[ym]||{};
   sheet(`<h2>Renda de ${MESES[+ym.slice(5)-1]}</h2>
   <label>Renda principal (R$)</label><input id="inc" type="number" inputmode="decimal" step="0.01" value="${r.v||""}" placeholder="0,00">
@@ -549,6 +616,7 @@ function entrySheet(id){
   const e=id?S.entries.find(x=>x.id===id):null,dflt=ym+"-"+(ym===todayYM?pad(today.getDate()):"10");
   const opt=(a,v)=>a.map(x=>`<option${x===v?" selected":""}>${esc(x)}</option>`).join("");
   sheet(`<h2>${e?"Editar conta":"Nova conta"}</h2><input type="hidden" id="f_id" value="${e?e.id:""}">
+  ${e?"":'<button class="btn s" data-a="bulk">Escrever várias contas</button>'}
   <label>Valor (R$)</label><div style="display:flex;gap:8px;align-items:stretch"><input id="f_v" type="text" inputmode="decimal" autocomplete="off" value="${e?String(e.val).replace(".",","):""}" placeholder="0,00" style="flex:1;min-width:0"><button type="button" class="btn s" data-a="plus" style="margin:0;flex:0 0 150px;font-size:13px;line-height:1.25">Clique para adicionar R$</button></div>
   <div class="note" id="f_tot" style="display:none"></div>
   <label>Descrição</label><input id="f_d" value="${e?esc(e.desc):""}" placeholder="Ex.: Aluguel, Luz, Mercado">
@@ -647,6 +715,10 @@ document.addEventListener("click",async ev=>{
   else if(a==="new")entrySheet();
   else if(a==="plus"){const i=$("#f_v"),t=i.value.trim().replace(/[+\-]+$/,"");i.value=t?t+"+":"";i.focus();i.setSelectionRange(i.value.length,i.value.length);showTotal()}
   else if(a==="edit")entrySheet(id);
+  else if(a==="bulk"){close();bulkSheet()}
+  else if(a==="bulkread")bulkPreview();
+  else if(a==="bulkdel"){el.closest(".bk").remove();bulkCount()}
+  else if(a==="bulksave")await bulkSave(el);
   else if(a==="emerg")emergencySheet();
   else if(a==="depositemerg")emergencyDepositSheet();
   else if(a==="saveemergdeposit"){
