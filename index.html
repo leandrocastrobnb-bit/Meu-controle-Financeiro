@@ -456,6 +456,7 @@ more(){
    <div class="row" style="margin-top:12px"><input id="nc" placeholder="Nova categoria"><button class="btn s" style="margin:0;flex:0 0 100px" data-a="addcat">Adicionar</button></div></div>
   <div class="card"><h2>Exportar dados</h2><div class="k" style="color:var(--mu)">Baixe um backup completo em JSON para guardar ou importar depois.</div><button class="btn" data-a="exportbackup">Exportar dados</button></div>
   <div class="card"><h2>Importar dados</h2><div class="k" style="color:var(--mu)">Restaure um backup JSON. Os dados atuais da conta serão substituídos.</div><input id="backupFile" type="file" accept=".json,application/json" hidden><button class="btn s" data-a="importbackup">Selecionar backup para importar</button></div>
+  <div class="card"><h2>Senha de acesso</h2><div class="k" style="color:var(--mu)">Troque a senha que você usa para entrar no app.</div><button class="btn s" data-a="senha">Redefinir senha</button></div>
   <div class="card"><h2>Conta</h2><button class="btn s" data-a="logout" style="margin-top:0">Sair da conta</button><button class="btn d" data-a="reset">${resetArm?"Toque de novo para apagar tudo":"Apagar todos os dados"}</button></div>`;
 }};
 function emergencyCard(){
@@ -614,6 +615,30 @@ function incSheet(){const r=S.income[ym]||{};
 function profSheet(){sheet(`<h2>Seu perfil</h2><div style="text-align:center;margin:12px 0 2px"><div class="av big" id="pv" style="width:88px;height:88px;font-size:30px;margin:0 auto">${avatarInner()}</div></div>
   <div class="row"><button class="btn s" data-a="pickfoto" style="margin-top:12px">Escolher foto</button>${foto?'<button class="btn s" data-a="delfoto" style="margin-top:12px;color:var(--er)">Remover foto</button>':""}</div>
   <input id="fi" type="file" accept="image/*" hidden><label>Nome</label><input id="pn" value="${esc(nome)}" placeholder="Seu nome"><label>E-mail</label><input value="${esc(email)}" disabled><button class="btn" data-a="saveprof">Salvar</button>`)}
+function passSheet(){
+  sheet(`<h2>Redefinir senha</h2>
+  <label>Senha atual</label><input id="s_a" type="password" autocomplete="current-password">
+  <label>Nova senha (mínimo 6 caracteres)</label><input id="s_n" type="password" autocomplete="new-password">
+  <label>Repita a nova senha</label><input id="s_r" type="password" autocomplete="new-password">
+  <div class="note er" id="s_m"></div>
+  <button class="btn" data-a="savesenha">Salvar nova senha</button>`);
+}
+async function savePass(btn){
+  const atual=$("#s_a").value,nova=$("#s_n").value,msg=t=>{$("#s_m").textContent=t};
+  if(!atual)return msg("Digite a senha atual.");
+  if(nova.length<6)return msg("A nova senha precisa ter pelo menos 6 caracteres.");
+  if(nova!==$("#s_r").value)return msg("As duas senhas novas não são iguais.");
+  if(nova===atual)return msg("A nova senha precisa ser diferente da atual.");
+  if(btn.disabled)return;btn.disabled=true;msg("");
+  try{
+    const c=await sb.auth.signInWithPassword({email,password:atual}); /* confirma que é o dono da conta */
+    if(c.error)return msg(c.error.status===400?"Senha atual incorreta.":"Não foi possível conferir a senha. Tente de novo.");
+    const r=await sb.auth.updateUser({password:nova});
+    if(r.error)return msg("Não foi possível trocar a senha: "+r.error.message);
+    btn.closest(".ov").remove();toast("Senha alterada");
+  }catch(e){msg("Falha de conexão. Tente de novo.")}
+  finally{btn.disabled=false}
+}
 function entrySheet(id){
   const e=id?S.entries.find(x=>x.id===id):null,dflt=ym+"-"+(ym===todayYM?pad(today.getDate()):"10");
   const opt=(a,v)=>a.map(x=>`<option${x===v?" selected":""}>${esc(x)}</option>`).join("");
@@ -734,6 +759,8 @@ document.addEventListener("click",async ev=>{
   else if(a==="saveemerg"){emergency.tipo=$("#emg_t").value.trim()||"Fundo de emergência"; emergency.meta=Math.max(0,parseFloat($("#emg_m").value)||0); emergency.atual=Math.max(0,parseFloat($("#emg_a").value)||0); emergency.prazo=$("#emg_p").value.trim(); emergency.obs=$("#emg_o").value.trim(); if(!saveEmergency())return; close(); render(); toast("Fundo de emergência salvo");}
   else if(a==="pay")paymentSheet(id);
   else if(a==="prof")profSheet();
+  else if(a==="senha")passSheet();
+  else if(a==="savesenha")await savePass(el);
   else if(a==="pickfoto"){const f=$("#fi");if(f)f.click()}
   else if(a==="delfoto"){foto="";await saveFoto();close();render();toast("Foto removida")}
   else if(a==="saveprof"){const n=$("#pn").value.trim();if(!n)return;const r=await sb.auth.updateUser({data:{nome:n}});if(!ok(r))return;nome=n;close();render();toast("Nome atualizado")}
